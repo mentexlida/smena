@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Смена">
+<title>Смена: монтаж и съемка</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#eef0f4;--card:#fff;--ink:#181c26;--mute:#5d6577;--line:#d4d8e2;--edit:#5b4bd6;--shoot:#0e8a7d;--busy:#d93a4c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#181b23;--card:#222632;--ink:#eceef4;--mute:#9ea6b8;--line:#363c4c;--edit:#9b8cff;--shoot:#3cc7b6;--busy:#ff6b7a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#181b23;--card:#222632;--ink:#eceef4;--mute:#9ea6b8;--line:#363c4c;--edit:#9b8cff;--shoot:#3cc7b6;--busy:#ff6b7a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+input{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px}
+.row{display:flex;gap:8px;align-items:center}
+nav button{flex:1}
+nav button[aria-pressed=true],.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.month{justify-content:space-between;margin:14px 0;font-weight:700}
+section{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
+.stat{display:flex;justify-content:space-between;padding:4px 0;font-variant-numeric:tabular-nums}
+.stat b{font-size:1.25rem}
+.track{display:flex;height:14px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}
+.e{color:var(--edit)}.s{color:var(--shoot)}
+fieldset{border:0;padding:0;margin:0 0 10px}
+legend{font-weight:700;margin-bottom:4px}
+label{display:block;margin-bottom:10px}
+.item{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:8px}
+.item small{display:block;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.grid button{padding:10px 0}
+.grid .busy{background:var(--busy);border-color:var(--busy);color:var(--bg);font-weight:700}
+.grid .today{outline:2px solid var(--ink)}
+#status{color:var(--mute);font-size:.85rem}
+[hidden]{display:none!important}
+</style>
+<main>
+<nav class="row"><button id="tabA" aria-pressed="true">Учёт</button><button id="tabC" aria-pressed="false">Календарь</button></nav>
+<div class="row month"><button id="prev" aria-label="Предыдущий месяц">‹</button><span id="title"></span><button id="next" aria-label="Следующий месяц">›</button></div>
+<p id="status" role="status"></p>
+
+<div id="acc">
+<section>
+<div class="stat e">Монтаж <b id="tE"></b></div>
+<div class="stat s">Съемка <b id="tS"></b></div>
+<div class="track"><i id="bE" style="background:var(--edit)"></i><i id="bS" style="background:var(--shoot)"></i></div>
+<div class="stat">Прибыль <b id="tP"></b></div>
+</section>
+<section>
+<label>Дата<input type="date" id="date"></label>
+<fieldset><legend class="e">Монтаж</legend><div class="row"><input id="eh" type="number" min="0" inputmode="numeric" placeholder="часы" aria-label="Монтаж, часы"><input id="em" type="number" min="0" max="59" inputmode="numeric" placeholder="минуты" aria-label="Монтаж, минуты"></div></fieldset>
+<fieldset><legend class="s">Съемка</legend><div class="row"><input id="sh" type="number" min="0" inputmode="numeric" placeholder="часы" aria-label="Съемка, часы"><input id="sm" type="number" min="0" max="59" inputmode="numeric" placeholder="минуты" aria-label="Съемка, минуты"></div></fieldset>
+<label>Прибыль, бел. руб.<input id="profit" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<label>Проект (необязательно)<input id="note" maxlength="80"></label>
+<button class="primary" id="save" style="width:100%" disabled>Сохранить запись</button>
+</section>
+<section id="list"></section>
+</div>
+
+<div id="cal" hidden>
+<section><div class="grid" id="grid"></div></section>
+<section id="day" hidden>
+<b id="dayT"></b>
+<label>Чем занят (необязательно)<input id="dayNote" maxlength="80"></label>
+<div class="row"><button class="primary" id="mark">Отметить занятой</button><button id="free">Освободить дату</button></div>
+</section>
+<section id="busyList"></section>
+</div>
+<section><button id="exp">Сохранить копию записей</button><label style="margin:10px 0 0">Загрузить копию<input type="file" id="imp" accept=".json"></label></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date(), today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+let y=now.getFullYear(), m=now.getMonth(), data={}, col=null, picked=null;
+$('date').value=today;
+const fmt=min=>`${Math.floor(min/60)} ч ${pad(min%60)} мин`;
+const money=v=>v.toLocaleString('ru-RU',{maximumFractionDigits:2})+' Br';
+const ru=d=>d.split('-').reverse().join('.');
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+
+function render(){
+  const key=`${y}-${pad(m+1)}`;
+  $('title').textContent=new Date(y,m).toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
+  const all=Object.entries(data).filter(([,v])=>v.date.startsWith(key)).sort((a,b)=>b[1].date.localeCompare(a[1].date));
+  const recs=all.filter(([k])=>k[0]==='r'), busy=all.filter(([k])=>k[0]==='b').reverse();
+  const sum=f=>recs.reduce((a,[,v])=>a+(v[f]||0),0), e=sum('edit'), s=sum('shoot');
+  $('tE').textContent=fmt(e); $('tS').textContent=fmt(s); $('tP').textContent=money(sum('profit'));
+  $('bE').style.width=(e+s?e/(e+s)*100:0)+'%'; $('bS').style.width=(e+s?s/(e+s)*100:0)+'%';
+
+  $('list').replaceChildren(...recs.map(([k,v])=>{
+    const row=el('div',null,'item'), info=el('div'), del=el('button','Удалить');
+    info.append(el('b',ru(v.date)+(v.note?', '+v.note:'')),el('small','Монтаж: '+fmt(v.edit),'e'),el('small','Съемка: '+fmt(v.shoot),'s'),el('small','Прибыль: '+money(v.profit)));
+    del.onclick=()=>{if(del.dataset.sure)put(k,null);else{del.dataset.sure=1;del.textContent='Точно удалить?'}};
+    row.append(info,del);return row;
+  }));
+  if(!recs.length)$('list').append(el('div','В этом месяце записей нет. Заполните поля выше и нажмите «Сохранить запись».'));
+
+  const cells=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>el('small',d));
+  for(let i=(new Date(y,m,1).getDay()+6)%7;i>0;i--)cells.push(el('span'));
+  for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+    const date=`${key}-${pad(d)}`, b=el('button',d,(data['b-'+date]?'busy ':'')+(date===today?'today':''));
+    b.setAttribute('aria-label',ru(date)+(data['b-'+date]?', занято':''));
+    b.onclick=()=>{picked=date;$('day').hidden=false;$('dayT').textContent=ru(date);$('dayNote').value=data['b-'+date]?.note||'';render()};
+    cells.push(b);
+  }
+  $('grid').replaceChildren(...cells);
+  $('free').hidden=!data['b-'+picked];
+  $('mark').textContent=data['b-'+picked]?'Сохранить':'Отметить занятой';
+  $('busyList').replaceChildren(el('b','Занятые даты: '+busy.length),...busy.map(([,v])=>el('div',ru(v.date)+(v.note?', '+v.note:''),'item')));
+}
+
+function local(){try{return JSON.parse(localStorage.getItem('smena'))||{}}catch{return{}}}
+async function put(k,v){
+  try{
+    if(col){const doc=col.doc(k);v?await doc.set(v):await doc.delete()}
+    else{v?data[k]=v:delete data[k];localStorage.setItem('smena',JSON.stringify(data))}
+    if(col){v?data[k]=v:delete data[k]}
+    $('status').textContent=v?'Сохранено':'Удалено';render();return true;
+  }catch{$('status').textContent='Не удалось сохранить. Проверьте интернет и попробуйте ещё раз.';return false}
+}
+function ready(msg){$('status').textContent=msg;$('save').disabled=false;render()}
+
+$('save').onclick=async()=>{
+  const n=id=>Math.max(0,Number($(id).value)||0);
+  const v={date:$('date').value,edit:Math.round(n('eh')*60+n('em')),shoot:Math.round(n('sh')*60+n('sm')),profit:n('profit'),note:$('note').value.trim()};
+  if(!v.date||!(v.edit||v.shoot||v.profit)){$('status').textContent='Укажите дату и хотя бы время или прибыль.';return}
+  $('save').disabled=true;
+  if(await put('r-'+Date.now(),v)){['eh','em','sh','sm','profit','note'].forEach(i=>$(i).value='');[y,m]=[+v.date.slice(0,4),+v.date.slice(5,7)-1];render()}
+  $('save').disabled=false;
+};
+$('mark').onclick=()=>put('b-'+picked,{date:picked,note:$('dayNote').value.trim()});
+$('free').onclick=()=>{$('dayNote').value='';put('b-'+picked,null)};
+const move=d=>{const x=new Date(y,m+d);y=x.getFullYear();m=x.getMonth();picked=null;$('day').hidden=true;render()};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+const tab=c=>{$('cal').hidden=!c;$('acc').hidden=c;$('tabC').setAttribute('aria-pressed',c);$('tabA').setAttribute('aria-pressed',!c)};
+$('tabA').onclick=()=>tab(false);$('tabC').onclick=()=>tab(true);
+
+render();
+data=local();ready('');
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+$('exp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='smena-kopiya.json';a.click()};
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Object.values(d).every(v=>typeof v.date==='string'))throw 0;data={...data,...d};localStorage.setItem('smena',JSON.stringify(data));ready('Копия загружена')}catch{$('status').textContent='Не получилось прочитать этот файл копии.'}e.target.value=''};
+</script>
